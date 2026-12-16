@@ -1,0 +1,36 @@
+---
+title: SlopShield
+emoji: 🛡️
+colorFrom: emerald
+colorTo: indigo
+sdk: docker
+app_port: 7860
+short_description: Pre-launch security & slopsquatting scanner for vibe-coded apps
+---
+
+# SlopShield
+
+> **Vibe coded it? Ship it with confidence.**
+> Built for **Merry Shipmas 2026** (Main Challenge: **Fetch.ai** · Power-Up: **Shelled AI**).
+
+## What It Does
+Vibe coding ships an MVP in 2 hours—and accidentally ships leaked API keys, public `.js.map` SourceMaps, exposed Supabase `service_role` tokens, and AI-hallucinated npm/PyPI packages just as fast.
+
+SlopShield runs a **zero-login, read-only pre-launch audit** in seconds:
+1. **Live URL X-Ray (`app/scanners/url_scanner.py`)**: SSRF-protected inspection of HTML, first-party JS bundles, exposed `.js.map` SourceMaps, HTTP security headers / CORS, and accidental `.env` / `.git/HEAD` exposures.
+2. **Secret + Entropy + Supabase JWT Decoder (`app/scanners/secrets.py`)**: 15+ high-confidence credential detectors with Shannon entropy filtering, JWT role decoding (`service_role` vs `anon`), and strict redaction before storage.
+3. **Live Slopsquatting Radar (`app/scanners/repo_scanner.py`)**: Queries live npm & PyPI Registry APIs (with 24h caching) to catch nonexistent hallucinated packages, newly created low-download packages, and Damerau-Levenshtein typosquats, plus Python AST & JS/TS security anti-patterns.
+4. **AI Triage & Auto-Fix Loop (`app/triage.py`)**: Uses Groq (`llama-3.3-70b-versatile`) with a deterministic fallback to filter false positives and generate a one-click **`FIX_PROMPT.md`** + **`.patch`** diff for Cursor, Claude Code, or Lovable.
+5. **Fetch.ai ASI:One Agent (`agent/fetch_agent.py`)**: Exposes SlopShield on ASI:One via `uAgents` Chat Protocol (`<20s` SLA).
+
+## Quick Start
+
+```bash
+cp .env.example .env
+uvicorn app.main:app --host 0.0.0.0 --port 7860 --reload
+```
+
+## Run Tests
+```bash
+python -m pytest -q
+```

@@ -1,0 +1,13 @@
+{
+  "name": "slopshield-luxor-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cross-platform Luxor Agent Cloud (@luxorai/sandbox) bridge for SlopShield isolated security scans",
+  "scripts": {
+    "luxor:test": "node scripts/luxor_runner.mjs --mode ping"
+  },
+  "dependencies": {
+    "@luxorai/sandbox": "latest"
+  }
+}
