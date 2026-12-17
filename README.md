@@ -37,7 +37,9 @@ python scripts/run_benchmark.py
 ```
 This writes `benchmark/results.json`, which powers the **`Benchmark ↗`** modal via `GET /api/benchmark`. It measures the fraction of completed repositories with a high or critical finding. The sample does not establish finding-level recall or a false-positive rate.
 
-The 2026-12-17 public snapshot flagged 2 of 7 completed training repositories and 0 of 9 completed comparison repositories. Four repositories were incomplete. Use the reviewed file count when interpreting individual scores.
+The 2026-12-17 public snapshot flagged 2 of 7 completed training repositories (28.6%) and 0 of 9 completed comparison repositories. Four repositories were incomplete. Use the reviewed file count when interpreting individual scores.
+
+SlopShield checks for leaked secrets, exposed SourceMaps, hallucinated dependencies, and risky configuration before launch. The public snapshot reports repository flag rates. Traditional SAST taint analysis is outside its scope.
 
 The **Controlled cases** section adds 28 labeled inputs for HTTP headers, browser extensions, containers, GitHub Actions, MCP, Python, and JavaScript. The inputs run offline through the production rule functions and scoring. The table displays expected and observed rules so heuristic disagreements remain visible. Refresh the controlled cases without fetching public repositories with the command below.
 

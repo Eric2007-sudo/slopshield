@@ -471,6 +471,10 @@
     .btn-scan:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
     .btn-demo {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
       border: 1px solid var(--border);
       border-radius: 11px;
       padding: 11px 15px;
@@ -1033,6 +1037,7 @@
       color: #a7f3d0;
     }
     .sim-banner.show { display: flex; }
+    .sim-sparkle { width: 12px; height: 12px; margin-inline-end: 4px; vertical-align: -1px; }
     .trust-link {
       background: none;
       border: none;
@@ -1178,7 +1183,7 @@
       .cmd-shell { flex-direction: column; align-items: stretch; padding: 10px; gap: 10px; }
       .cmd-shell input { padding: 8px 6px; font-size: 14px; width: 100%; }
       .cmd-btns { width: 100%; }
-      .cmd-btns button { flex: 1; justify-content: center; padding: 11px 12px; }
+      .cmd-btns > * { flex: 1; justify-content: center; padding: 11px 12px; }
       .corner-mark { display: none; }
       .drawer { left: 12px; right: 12px; width: auto; top: 62px; }
       .report-overlay { padding: 66px 14px 40px; }
@@ -1191,6 +1196,14 @@
       .kpi-v { font-size: 22px; }
       .card { padding: 16px; }
     }
+    .benchmark-dialog { width: min(680px, 100%); max-height: 82vh; max-height: 82dvh; display: flex; flex-direction: column; overflow: hidden; padding: 13px 16px 16px; }
+    .benchmark-heading { display: flex; align-items: center; justify-content: space-between; flex: 0 0 auto; }
+    .benchmark-heading strong { padding-left: 8px; color: #fff; font-size: 16px; }
+    .benchmark-close { display: grid; place-items: center; min-width: 44px; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: #cbd5e1; cursor: pointer; }
+    .benchmark-close:hover, .benchmark-close:focus-visible { background: rgba(148,163,184,.15); color: #fff; }
+    .benchmark-close svg { pointer-events: none; }
+    .benchmark-body { min-height: 0; overflow-y: auto; padding: 0 8px; color: var(--muted); font-size: 13px; line-height: 1.55; }
+    .benchmark-intro { margin: 4px 0 10px; }
     .benchmark-section { margin: 10px 0; border: 1px solid rgba(148,163,184,.25); border-radius: 10px; padding: 11px 13px; }
     .benchmark-section summary { cursor: pointer; color: #e2e8f0; font-weight: 700; }
     .benchmark-section summary span { margin-left: 5px; font-size: 11px; color: #94a3b8; white-space: nowrap; }
@@ -1263,7 +1276,7 @@
         />
         <div class="cmd-btns">
           <button id="scanBtn" class="btn-scan" onclick="startScan()">Run Audit</button>
-          <button class="btn-demo" onclick="quickScan('demo')">Sample report</button>
+          <a class="btn-demo" href="/r/demo-santa">Sample report</a>
         </div>
       </div>
 
@@ -1471,12 +1484,15 @@
   </div>
 
   <div id="benchmarkModal" class="trust-modal-bg" onclick="if(event.target===this)toggleBenchmarkModal(false)">
-    <div class="trust-modal" style="max-width:680px;max-height:82vh;overflow-y:auto;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <strong style="font-size:16px;color:#fff;">Public Benchmark</strong>
-        <button style="background:none;border:none;color:#94a3b8;cursor:pointer;display:inline-flex;align-items:center;padding:4px;" aria-label="Close benchmark modal" onclick="toggleBenchmarkModal(false)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+    <div class="trust-modal benchmark-dialog" role="dialog" aria-modal="true" aria-labelledby="benchmarkTitle">
+      <div class="benchmark-heading">
+        <strong id="benchmarkTitle">Public Benchmark</strong>
+        <button class="benchmark-close" type="button" aria-label="Close benchmark modal" onclick="toggleBenchmarkModal(false)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
-      <div id="benchmarkBody" style="font-size:13px;color:var(--muted);line-height:1.55;">Loading benchmark results...</div>
+      <div class="benchmark-body">
+        <p class="benchmark-intro">SlopShield checks for leaked secrets, exposed SourceMaps, hallucinated dependencies, and risky configuration before launch. The repository percentages show high or critical flag rates among completed samples. Traditional SAST taint analysis is outside the snapshot’s scope.</p>
+        <div id="benchmarkBody">Loading benchmark results...</div>
+      </div>
     </div>
   </div>
 
@@ -1722,11 +1738,18 @@
     }
 
     let benchmarkLoaded = false;
+    let benchmarkTrigger = null;
     async function toggleBenchmarkModal(show) {
       const modal = document.getElementById("benchmarkModal");
       if (!modal) return;
+      if (show && !modal.classList.contains("show")) benchmarkTrigger = document.activeElement;
       modal.classList.toggle("show", Boolean(show));
-      if (!show || benchmarkLoaded) return;
+      if (!show) {
+        benchmarkTrigger?.focus();
+        return;
+      }
+      modal.querySelector(".benchmark-close").focus();
+      if (benchmarkLoaded) return;
       const body = document.getElementById("benchmarkBody");
       try {
         const response = await fetch("/api/benchmark");
@@ -1781,7 +1804,10 @@
 
     function quickScan(val) {
       toggleDrawer(false);
-      // Keep the user's typed input draft intact when opening any sample report.
+      if (val === "demo" || val === "demo-mcp") {
+        window.location.assign(val === "demo" ? "/r/demo-santa" : "/r/demo-mcp");
+        return;
+      }
       startScan(false, val);
     }
 
@@ -2156,7 +2182,7 @@
       if (simCount > 0) {
         const gain = effectiveScore - Number(currentReport.score || 0);
         simBanner.classList.add("show");
-        simBanner.innerHTML = `<span>✦ Simulating <strong>${simCount} fix${simCount > 1 ? 'es' : ''}</strong>: ${currentReport.score} → <strong style="color:#fff;">${effectiveScore} (${grade})</strong>${gain >= 0 ? ` (+${gain} pts)` : ''}</span>
+        simBanner.innerHTML = `<span><svg class="sim-sparkle" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" focusable="false"><path d="M8 0c.9 5.3 2.7 7.1 8 8-5.3.9-7.1 2.7-8 8C7.1 10.7 5.3 8.9 0 8 5.3 7.1 7.1 5.3 8 0Z"/></svg>Simulating <strong>${simCount} fix${simCount > 1 ? 'es' : ''}</strong>: ${currentReport.score} → <strong style="color:#fff;">${effectiveScore} (${grade})</strong>${gain >= 0 ? ` (+${gain} pts)` : ''}</span>
           <button style="background:none;border:none;color:#6ee7b7;cursor:pointer;font-weight:700;display:inline-flex;align-items:center;gap:4px;" onclick="resetSimulation()">Reset <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>`;
       } else {
         simBanner.classList.remove("show");
