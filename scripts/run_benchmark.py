@@ -11,6 +11,7 @@ Usage:
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import sys
@@ -25,6 +26,9 @@ from app.models import Severity
 from app.orchestrator import compute_score_and_verdict
 from app.scanners.repo_scanner import scan_github_repo
 from app.scanners.secrets import deduplicate_findings
+from scripts.benchmark_fixtures import run_controlled_benchmark
+
+BENCHMARK_PATH = ROOT / "benchmark" / "results.json"
 
 VULNERABLE_REPOS = [
     ("OWASP/NodeGoat", "Intentionally vulnerable Node.js/Express app"),
@@ -146,13 +150,29 @@ async def main() -> None:
         "results": vuln_results + clean_results,
     }
 
-    out_path = ROOT / "benchmark" / "results.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
-    print(f"\nSaved {out_path}")
+    write_results(payload)
     print(f"Flag rate (training projects): {vuln_sum['flagged_high_or_critical']}/{vuln_sum['scanned_ok']} = {vuln_sum['rate']}")
     print(f"Flag rate (comparison projects): {clean_sum['flagged_high_or_critical']}/{clean_sum['scanned_ok']} = {clean_sum['rate']}")
 
 
+def write_results(payload: dict) -> None:
+    payload["fixtures"] = run_controlled_benchmark()
+    BENCHMARK_PATH.parent.mkdir(parents=True, exist_ok=True)
+    BENCHMARK_PATH.write_text(
+        json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    fixtures = payload["fixtures"]
+    print(f"{fixtures['matches_expected']}/{fixtures['total']} controlled cases matched their labels.")
+    print(f"Saved {BENCHMARK_PATH}")
+
+
 if __name__ == "__main__":
-    asyncio.run(main())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fixtures-only", action="store_true", help="Keep the public snapshot and rerun the offline cases.")
+    args = parser.parse_args()
+    if args.fixtures_only:
+        write_results(json.loads(BENCHMARK_PATH.read_text(encoding="utf-8")))
+    else:
+        asyncio.run(main())

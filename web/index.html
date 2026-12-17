@@ -1191,6 +1191,23 @@
       .kpi-v { font-size: 22px; }
       .card { padding: 16px; }
     }
+    .benchmark-section { margin: 10px 0; border: 1px solid rgba(148,163,184,.25); border-radius: 10px; padding: 11px 13px; }
+    .benchmark-section summary { cursor: pointer; color: #e2e8f0; font-weight: 700; }
+    .benchmark-section summary span { margin-left: 5px; font-size: 11px; color: #94a3b8; white-space: nowrap; }
+    .benchmark-section p { margin: 8px 0; }
+    .benchmark-distribution { display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 10px 0; list-style: none; }
+    .benchmark-distribution li { background: rgba(148,163,184,.11); border-radius: 6px; display: inline-flex; align-items: baseline; gap: 5px; padding: 3px 7px; }
+    .benchmark-distribution strong, .benchmark-groups strong { color: #e2e8f0; font-variant-numeric: tabular-nums; }
+    .benchmark-distribution span { font-size: 11px; }
+    .benchmark-groups { display: flex; flex-wrap: wrap; gap: 9px 22px; margin-bottom: 9px; }
+    .benchmark-groups span { margin-inline-start: 5px; }
+    .benchmark-table-wrap { overflow-x: auto; }
+    .benchmark-table { width: 100%; border-collapse: collapse; text-align: left; }
+    .benchmark-table td, .benchmark-table th { vertical-align: top; padding: 6px; border-bottom: 1px solid rgba(148,163,184,.18); }
+    .benchmark-table th { color: #cbd5e1; font-size: 11px; }
+    .benchmark-table td:first-child { color: #e2e8f0; }
+    .benchmark-table small, .benchmark-groups small { color: #94a3b8; display: block; margin-top: 3px; overflow-wrap: anywhere; font-size: 11px; }
+    .benchmark-score { white-space: nowrap; font-variant-numeric: tabular-nums; }
   </style>
 </head>
 <body>
@@ -1456,7 +1473,7 @@
   <div id="benchmarkModal" class="trust-modal-bg" onclick="if(event.target===this)toggleBenchmarkModal(false)">
     <div class="trust-modal" style="max-width:680px;max-height:82vh;overflow-y:auto;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <strong style="font-size:16px;color:#fff;">Public Benchmark · High-severity Flag Rates</strong>
+        <strong style="font-size:16px;color:#fff;">Public Benchmark</strong>
         <button style="background:none;border:none;color:#94a3b8;cursor:pointer;display:inline-flex;align-items:center;padding:4px;" aria-label="Close benchmark modal" onclick="toggleBenchmarkModal(false)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
       <div id="benchmarkBody" style="font-size:13px;color:var(--muted);line-height:1.55;">Loading benchmark results...</div>
@@ -1636,52 +1653,93 @@
       if (m) m.classList.toggle("show", Boolean(show));
     }
 
+    function renderControlledBenchmark(fixtures) {
+      if (!fixtures?.results?.length) return "";
+      const byScore = new Map();
+      for (const result of fixtures.results) {
+        byScore.set(result.score, (byScore.get(result.score) || 0) + 1);
+      }
+      const distribution = [...byScore.entries()].sort(([a], [b]) => a - b).map(([score, count]) =>
+        `<li><strong>${esc(score)}</strong><span>${esc(count)} ${count === 1 ? "case" : "cases"}</span></li>`
+      ).join("");
+      const rules = (items) => items.map(({rule, severity}) =>
+        `${esc(rule)} (${esc(severity)})`
+      ).join("<br>") || "None";
+      const rows = fixtures.results.map(result => `
+        <tr>
+          <td>${esc(result.name)}<small>${esc(result.surface)}</small></td>
+          <td class="benchmark-score">${esc(result.score)} (${esc(result.grade)})</td>
+          <td>${result.matches_expected ? '<span style="color:var(--emerald)">Match</span>' : '<span style="color:var(--amber)">Differs</span>'}
+            <small>Expected <br>${rules(result.expected_rules)}</small>
+            <small>Observed <br>${rules(result.observed_rules)}</small>
+          </td>
+        </tr>`).join("");
+      return `
+        <details class="benchmark-section" open>
+          <summary>Controlled cases <span>${esc(fixtures.matches_expected)} of ${esc(fixtures.total)} matched</span></summary>
+          <p>${esc(fixtures.methodology)}</p>
+          <ul class="benchmark-distribution" aria-label="Controlled case score distribution">${distribution}</ul>
+          <div class="benchmark-table-wrap"><table class="benchmark-table">
+            <thead><tr><th scope="col">Case</th><th scope="col">Score</th><th scope="col">Rules</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </details>`;
+    }
+
+    function renderRepositoryBenchmark(data) {
+      const groups = [
+        ["Training projects", data.summary?.vulnerable],
+        ["Comparison projects", data.summary?.clean],
+      ];
+      const groupSummary = groups.map(([label, group]) => {
+        const rate = typeof group?.rate === "number" ? `${(group.rate * 100).toFixed(1)}%` : "N/A";
+        return `<div><strong>${rate}</strong><span>${label} flagged</span>
+          <small>${esc(group?.flagged_high_or_critical ?? 0)} of ${esc(group?.scanned_ok ?? 0)} with high/critical
+          · ${esc(group?.errors ?? 0)} incomplete</small></div>`;
+      }).join("");
+      const rows = (data.results || []).map(row => {
+        const complete = row.status === "ok";
+        const result = !complete ? "Incomplete" : row.flagged_high_or_critical ? "High / critical" : "No high / critical finding";
+        const group = row.group === "vulnerable" ? "Training" : "Comparison";
+        return `<tr>
+          <td>${esc(row.repo)}<small>${group}</small></td>
+          <td>${esc(row.files_reviewed ?? "—")}</td>
+          <td class="benchmark-score">${complete ? `${esc(row.score)} (${esc(row.grade)})` : "—"}</td>
+          <td>${result}</td>
+        </tr>`;
+      }).join("");
+      const date = data.generated_at?.slice(0, 10);
+      return `
+        <details class="benchmark-section" ${data.fixtures?.results?.length ? "" : "open"}>
+          <summary>Public repositories <span>${date ? esc(date) : ""}</span></summary>
+          <p>Scores reflect the source and configuration files reviewed in this snapshot. Coverage varies by repository.</p>
+          <div class="benchmark-groups">${groupSummary}</div>
+          <div class="benchmark-table-wrap"><table class="benchmark-table">
+            <thead><tr><th scope="col">Repository</th><th scope="col">Files reviewed</th><th scope="col">Score</th><th scope="col">Result</th></tr></thead>
+            <tbody>${rows}</tbody>
+          </table></div>
+        </details>`;
+    }
+
     let benchmarkLoaded = false;
     async function toggleBenchmarkModal(show) {
-      const m = document.getElementById("benchmarkModal");
-      if (!m) return;
-      m.classList.toggle("show", Boolean(show));
+      const modal = document.getElementById("benchmarkModal");
+      if (!modal) return;
+      modal.classList.toggle("show", Boolean(show));
       if (!show || benchmarkLoaded) return;
       const body = document.getElementById("benchmarkBody");
       try {
-        const res = await fetch("/api/benchmark");
-        const data = await res.json();
+        const response = await fetch("/api/benchmark");
+        if (!response.ok) throw new Error("Benchmark request failed");
+        const data = await response.json();
         if (!data.available) {
-          body.innerHTML = `<p style="margin:0;">Benchmark data is not yet bundled in this deployment. Run <code>python scripts/run_benchmark.py</code> to reproduce <code>benchmark/results.json</code>.</p>`;
+          body.textContent = "Benchmark data is not available in this deployment.";
           return;
         }
+        body.innerHTML = renderControlledBenchmark(data.fixtures) + renderRepositoryBenchmark(data);
         benchmarkLoaded = true;
-        const v = data.summary?.vulnerable || {};
-        const c = data.summary?.clean || {};
-        const pct = (x) => (typeof x === "number" ? `${(x * 100).toFixed(1)}%` : "N/A");
-        const rows = (data.results || []).map(r => {
-          const badge = r.status === "ok"
-            ? (r.flagged_high_or_critical ? `<span style="color:var(--crimson);font-weight:700;">FLAGGED</span>` : `<span style="color:var(--emerald);font-weight:700;">NOT FLAGGED</span>`)
-            : `<span style="color:var(--muted);">ERR</span>`;
-          return `<tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
-            <td style="padding:6px 8px;color:#fff;font-family:var(--mono,monospace);font-size:11.5px;">${esc(r.repo)}</td>
-            <td style="padding:6px 8px;text-transform:uppercase;font-size:11px;">${esc(r.group)}</td>
-            <td style="padding:6px 8px;">${r.status === "ok" ? `${r.score} (${esc(r.grade)})` : "—"}</td>
-            <td style="padding:6px 8px;">${badge}</td>
-          </tr>`;
-        }).join("");
-        body.innerHTML = `
-          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
-            <div style="padding:10px 12px;border:1px solid rgba(52,211,153,0.28);border-radius:10px;background:rgba(52,211,153,0.06);">
-              <div style="font-size:11px;text-transform:uppercase;color:var(--emerald);font-weight:700;">Training Projects Flagged</div>
-              <div style="font-size:22px;color:#fff;font-weight:800;margin-top:2px;">${pct(v.rate)}</div>
-              <div style="font-size:11.5px;color:var(--muted);">${v.flagged_high_or_critical ?? 0} / ${v.scanned_ok ?? 0} flagged HIGH/CRITICAL · ${v.errors ?? 0} incomplete</div>
-            </div>
-            <div style="padding:10px 12px;border:1px solid rgba(56,189,248,0.28);border-radius:10px;background:rgba(56,189,248,0.06);">
-              <div style="font-size:11px;text-transform:uppercase;color:var(--sky);font-weight:700;">Comparison Projects Flagged</div>
-              <div style="font-size:22px;color:#fff;font-weight:800;margin-top:2px;">${pct(c.rate)}</div>
-              <div style="font-size:11.5px;color:var(--muted);">${c.flagged_high_or_critical ?? 0} / ${c.scanned_ok ?? 0} flagged HIGH/CRITICAL · ${c.errors ?? 0} incomplete</div>
-            </div>
-          </div>
-          <p style="margin:0 0 10px;font-size:12px;color:var(--muted);">${esc(data.methodology || "")}</p>
-          <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;text-align:left;"><thead><tr style="border-bottom:1px solid rgba(255,255,255,0.12);font-size:11px;color:#94a3b8;"><th style="padding:6px 8px;">Repository</th><th style="padding:6px 8px;">Group</th><th style="padding:6px 8px;">Score</th><th style="padding:6px 8px;">Result</th></tr></thead><tbody>${rows}</tbody></table></div>`;
       } catch {
-        body.innerHTML = `<p style="margin:0;color:var(--crimson);">Could not load benchmark results.</p>`;
+        body.textContent = "Could not load benchmark results.";
       }
     }
 

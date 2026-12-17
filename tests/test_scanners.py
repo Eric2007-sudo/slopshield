@@ -460,3 +460,19 @@ def test_triage_takes_first_valid_response_and_cancels_slower_models(monkeypatch
         assert report.engine == "deterministic"
 
     asyncio.run(cases())
+
+def test_published_controlled_benchmark_uses_current_rules():
+    from collections import Counter
+    from scripts.benchmark_fixtures import run_controlled_benchmark
+
+    root = Path(__file__).resolve().parents[1]
+    published = json.loads((root / "benchmark" / "results.json").read_text(encoding="utf-8"))
+    actual = run_controlled_benchmark()
+
+    assert actual == published["fixtures"]
+    rows = actual["results"]
+    assert len({row["name"] for row in rows}) == len(rows)
+    assert {row["grade"] for row in rows} == {"A+", "A-", "B", "C", "F"}
+    assert Counter(row["score"] == 100 for row in rows)[False] > len(rows) // 2
+    assert sum(row["matches_expected"] for row in rows) == actual["matches_expected"]
+    assert len(published["results"]) == sum(group["total"] for group in published["summary"].values())
