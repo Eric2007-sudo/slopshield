@@ -23,7 +23,28 @@ app = FastAPI(
     title="SlopShield API",
     version=settings.app_version,
     description="30-second security & slopsquatting scanner for vibe-coded apps.",
+    # Production hardening: do not publish the API schema / interactive docs.
+    openapi_url=None,
+    docs_url=None,
+    redoc_url=None,
 )
+
+# Non-breaking CSP: locks down framing (allowlists Merry Shipmas embeds), plugins,
+# <base> hijacking and form targets without restricting existing scripts/styles.
+CSP_POLICY = (
+    "frame-ancestors 'self' https://merryshipmas.com https://*.merryshipmas.com; "
+    "object-src 'none'; base-uri 'self'; form-action 'self'"
+)
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    response.headers.setdefault("Content-Security-Policy", CSP_POLICY)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    return response
 
 app.mount("/assets", StaticFiles(directory=str(WEB_ASSETS_DIR)), name="assets")
 
