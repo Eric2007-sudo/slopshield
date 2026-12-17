@@ -321,3 +321,142 @@ def test_all_demo_patches_pass_git_apply_numstat():
             )
             assert proc.returncode == 0, f"git apply --numstat failed for {scan_id}: {proc.stderr.decode()}"
             assert proc.stdout.decode().strip(), f"git apply --numstat returned empty stats for {scan_id}"
+
+
+def test_expired_report_link_offers_rescan_instead_of_404():
+    # No target in the link: friendly expired page (still 404 for crawlers).
+    r = _run_coro(shared_report_page("no-such-report"))
+    assert r.status_code == 404
+    assert 'REPORT_EXPIRED = "1"' in r.body.decode("utf-8")
+
+    # Target in the link: the expired page offers to retry the audit.
+    r = _run_coro(shared_report_page("no-such-report", t="refined-github/refined-github"))
+    assert r.status_code == 200
+    assert 'RESCAN_TARGET = "refined-github/refined-github"' in r.body.decode("utf-8")
+
+    # Junk / script payloads are never echoed into the page.
+    r = _run_coro(shared_report_page("no-such-report", t="</script><script>alert(1)"))
+    assert "alert(1)" not in r.body.decode("utf-8")
+    r = _run_coro(shared_report_page("no-such-report", t='https://x.com/a"</script>'))
+    seg = r.body.decode("utf-8").split("const RESCAN_TARGET = ")[1].split("\n")[0]
+    assert "</script>" not in seg and '\\"' in seg
+
+
+def test_background_ai_triage_enriches_saved_report(monkeypatch):
+    import app.orchestrator as orch
+    from app.models import Finding, Severity
+    from app.triage import TriageOutput
+
+    findings = [
+        Finding(id="f-real", category="ci", severity=Severity.HIGH, title="Real issue", location="a.yml",
+                evidence="x", recommendation="y"),
+        Finding(id="f-fp", category="secret", severity=Severity.CRITICAL, title="Placeholder key", location="b.js",
+                evidence="sk_test_xxx", recommendation="y"),
+    ]
+    score, grade, verdict = compute_score_and_verdict(findings)
+    report = ScanReport(
+        scan_id="aitest01", target="o/r", normalized_target="https://github.com/o/r", mode=ScanMode.GITHUB,
+        score=score, grade=grade, verdict_badge=verdict, findings=findings, triage_engine="deterministic",
+        delete_token="keep-me", metadata={"ai_status": "pending"},
+    )
+    db.save_report(report)
+
+    async def fake_triage(target, score, findings, packages, timeout=None):
+        return TriageOutput(roast_summary="AI roast", fix_prompt_md="AI prompt", unified_patch="",
+                            false_positives={"f-fp": "placeholder"}, engine="deepseek-ai/DeepSeek-V3")
+
+    monkeypatch.setattr(orch, "run_triage_and_fix_gen", fake_triage)
+    _run_coro(orch._enrich_report_with_ai("aitest01", score))
+
+    out = db.get_report("aitest01")
+    assert out.metadata["ai_status"] == "done"
+    assert out.metadata["ai_false_positives"] == 1
+    assert out.triage_engine == "deepseek-ai/DeepSeek-V3"
+    assert out.roast_summary == "AI roast"
+    assert out.score == 100 - 18  # critical placeholder dismissed, real HIGH kept
+    assert out.delete_token == "keep-me"
+
+    # AI failure leaves the deterministic report intact and marks it failed.
+    async def failing_triage(*a, **k):
+        return TriageOutput(roast_summary="", fix_prompt_md="", unified_patch="", false_positives={},
+                            engine="deterministic")
+
+    out.metadata["ai_status"] = "pending"
+    db.save_report(out)
+    monkeypatch.setattr(orch, "run_triage_and_fix_gen", failing_triage)
+    _run_coro(orch._enrich_report_with_ai("aitest01", score))
+    assert db.get_report("aitest01").metadata["ai_status"] == "failed"
+    db.delete_report("aitest01")
+
+
+def test_benchmark_endpoint_handles_missing_and_present(monkeypatch, tmp_path):
+    import app.main as main_mod
+
+    monkeypatch.setattr(main_mod, "BASE_DIR", tmp_path)
+    missing = _run_coro(main_mod.benchmark())
+    assert missing["available"] is False
+
+    bdir = tmp_path / "benchmark"
+    bdir.mkdir()
+    (bdir / "results.json").write_text(
+        json.dumps({"summary": {"vulnerable": {"rate": 0.8}, "clean": {"rate": 0.1}}, "results": []}),
+        encoding="utf-8",
+    )
+    present = _run_coro(main_mod.benchmark())
+    assert present["available"] is True
+    assert present["summary"]["vulnerable"]["rate"] == 0.8
+
+
+def test_triage_takes_first_valid_response_and_cancels_slower_models(monkeypatch):
+    import asyncio
+    from dataclasses import replace
+
+    import app.triage as triage
+
+    monkeypatch.setattr(triage, "settings", replace(
+        triage.settings,
+        gemini_api_key="",
+        llm_api_key="test-key",
+        llm_model="slow",
+        llm_fallback_model="fast",
+    ))
+
+    async def cases():
+        cancelled = asyncio.Event()
+        primary_started = asyncio.Event()
+
+        async def call(prompt, name, timeout):
+            if name == "fast":
+                await primary_started.wait()
+                return json.dumps({"roast_summary": "Fast result", "fix_prompt_md": "Review it."})
+            primary_started.set()
+            try:
+                await asyncio.Future()
+            finally:
+                cancelled.set()
+
+        monkeypatch.setattr(triage, "_call_openai_compat", call)
+        report = await asyncio.wait_for(
+            triage.run_triage_and_fix_gen("sample", 100, [], [], timeout=5), timeout=2,
+        )
+        assert report.engine == "fast"
+        assert cancelled.is_set()
+
+        async def malformed_first(prompt, name, timeout):
+            if name == "fast":
+                return "{}"
+            await asyncio.sleep(0.01)
+            return json.dumps({"roast_summary": "Valid result", "fix_prompt_md": "Review it."})
+
+        monkeypatch.setattr(triage, "_call_openai_compat", malformed_first)
+        report = await triage.run_triage_and_fix_gen("sample", 100, [], [], timeout=1)
+        assert report.engine == "slow"
+
+        async def times_out(prompt, name, timeout):
+            await asyncio.Future()
+
+        monkeypatch.setattr(triage, "_call_openai_compat", times_out)
+        report = await triage.run_triage_and_fix_gen("sample", 100, [], [], timeout=0.02)
+        assert report.engine == "deterministic"
+
+    asyncio.run(cases())

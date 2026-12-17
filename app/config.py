@@ -13,7 +13,7 @@ load_dotenv(BASE_DIR / ".env")
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "SlopShield"
-    app_version: str = "1.0.0"
+    app_version: str = "5.0.0"
     public_base_url: str = os.getenv("PUBLIC_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
     db_path: Path = Path(os.getenv("SLOPSHIELD_DB_PATH", str(BASE_DIR / "slopshield.db")))
 
@@ -49,6 +49,9 @@ class Settings:
     # Guardrails & budgets (strictly under Fetch.ai 20s SLA)
     scan_timeout_seconds: float = float(os.getenv("SCAN_TIMEOUT_SECONDS", "14"))
     llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "9"))
+    # AI triage runs in the background after the deterministic report is returned,
+    # so it can afford a much longer budget (DeepSeek-V3 measured at 11-17s).
+    llm_background_timeout_seconds: float = float(os.getenv("LLM_BACKGROUND_TIMEOUT_SECONDS", "30"))
     rate_limit_per_hour: int = int(os.getenv("RATE_LIMIT_PER_HOUR", "25"))
     cache_ttl_seconds: int = int(os.getenv("CACHE_TTL_SECONDS", "3600"))
     registry_cache_ttl_seconds: int = int(os.getenv("REGISTRY_CACHE_TTL_SECONDS", "86400"))

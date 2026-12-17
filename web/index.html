@@ -1253,6 +1253,7 @@
       <div class="privacy-note">
         <span>Read-only · Zero source code stored · Other users cannot see your scans.</span>
         <button class="trust-link" onclick="toggleTrustModal(true)">Privacy &amp; Isolation ↗</button>
+        <button class="trust-link" onclick="toggleBenchmarkModal(true)">Benchmark ↗</button>
       </div>
 
       <div class="visual-chips">
@@ -1287,7 +1288,7 @@
   <div id="drawer" class="drawer">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font-size:12px;color:var(--muted);" class="mono">
       <span>HISTORY &amp; SAMPLES</span>
-      <button style="background:none;border:none;color:#fff;cursor:pointer;" onclick="toggleDrawer(false)">✕</button>
+      <button style="background:none;border:none;color:#fff;cursor:pointer;display:inline-flex;align-items:center;padding:4px;" aria-label="Close history" onclick="toggleDrawer(false)"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
     </div>
     <div id="drawerList"></div>
   </div>
@@ -1307,7 +1308,7 @@
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
           <span id="rMeta" class="mono" style="font-size:12px;color:var(--muted);"></span>
           <button id="demoCompareBtn" class="a-btn emerald" style="display:none;padding:7px 13px;font-size:12px;" onclick="toggleDemoBeforeAfter()">View after fixes (0 → 91) →</button>
-          <button id="recheckBtn" class="a-btn" style="padding:7px 12px;font-size:12px;" onclick="recheckCurrent()">↻ Re-check</button>
+          <button id="recheckBtn" class="a-btn" style="padding:7px 12px;font-size:12px;display:inline-flex;align-items:center;gap:5px;" onclick="recheckCurrent()"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Re-check</button>
           <button id="deleteBtn" class="a-btn danger" style="display:none;padding:7px 12px;font-size:12px;" onclick="deleteCurrentReport()">Delete</button>
           <button class="a-btn" style="padding:7px 12px;font-size:12px;" onclick="goHome()">← New Scan</button>
         </div>
@@ -1417,7 +1418,7 @@
           <strong style="font-size:14.5px;color:#fff;">SlopShield · 42s Product Walkthrough</strong>
           <span class="mono" style="font-size:11px;color:#94a3b8;">1080p Live Capture</span>
         </div>
-        <button style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;" onclick="toggleVideoModal(false)">✕</button>
+        <button style="background:none;border:none;color:#94a3b8;cursor:pointer;display:inline-flex;align-items:center;padding:4px;" aria-label="Close video" onclick="toggleVideoModal(false)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
       <video id="demoVideo" controls playsinline preload="none" src="/assets/slopshield-demo-45s.mp4"></video>
     </div>
@@ -1427,7 +1428,7 @@
     <div class="trust-modal">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
         <strong style="font-size:16px;color:#fff;">Read-Only &amp; Zero-Retention Guarantees</strong>
-        <button style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;" onclick="toggleTrustModal(false)">✕</button>
+        <button style="background:none;border:none;color:#94a3b8;cursor:pointer;display:inline-flex;align-items:center;padding:4px;" aria-label="Close privacy modal" onclick="toggleTrustModal(false)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
       </div>
       <div class="trust-row">
         <span style="color:var(--emerald);font-weight:700;">✓</span>
@@ -1447,8 +1448,18 @@
       </div>
       <div class="trust-row">
         <span style="color:var(--emerald);font-weight:700;">✓</span>
-        <div><strong>Unlisted Link &amp; 1-Click Delete:</strong> Only someone with the exact random report link can view it, and the browser that created it can permanently erase it anytime via <code>DELETE /api/report/{id}</code>.</div>
+        <div><strong>Unlisted Link &amp; 1-Click Delete:</strong> Only someone with the exact random report link can view it, and the browser that created it can permanently erase it anytime via <code>DELETE /api/report/{id}</code>. Reports are temporary: they may be cleared when the server redeploys, and a shared link then simply re-runs the audit on the same target.</div>
       </div>
+    </div>
+  </div>
+
+  <div id="benchmarkModal" class="trust-modal-bg" onclick="if(event.target===this)toggleBenchmarkModal(false)">
+    <div class="trust-modal" style="max-width:680px;max-height:82vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <strong style="font-size:16px;color:#fff;">Public Benchmark · High-severity Flag Rates</strong>
+        <button style="background:none;border:none;color:#94a3b8;cursor:pointer;display:inline-flex;align-items:center;padding:4px;" aria-label="Close benchmark modal" onclick="toggleBenchmarkModal(false)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div id="benchmarkBody" style="font-size:13px;color:var(--muted);line-height:1.55;">Loading benchmark results...</div>
     </div>
   </div>
 
@@ -1456,6 +1467,9 @@
 
   <script>
     const INITIAL_SCAN_ID = "__INITIAL_SCAN_ID__";
+    const RESCAN_TARGET = "__RESCAN_TARGET__";
+    const REPORT_EXPIRED = "__REPORT_EXPIRED__";
+    const CURATED_IDS = new Set(["demo-santa", "demo-santa-fixed", "demo-mcp", "zospio", "8cwzdhem", "tnwmyrjy", "iw00glc4"]);
     const HISTORY_KEY = "slopshield_my_history_v1";
     const SEV_PTS = { critical: 32, high: 18, medium: 9, low: 3, info: 0 };
     let currentReport = null;
@@ -1555,6 +1569,18 @@
       const hit = getMyHistory().find(it => it.scan_id === scanId);
       return hit?.delete_token || null;
     }
+    // Share links carry their target (?t=) so the recipient can retry an expired audit.
+    function reportPath(r) {
+      const base = "/r/" + encodeURIComponent(r.scan_id);
+      if (!r || r.mode === "demo" || CURATED_IDS.has(r.scan_id) || !r.normalized_target) return base;
+      return base + "?t=" + encodeURIComponent(r.normalized_target);
+    }
+    function pushReportUrl(r) {
+      const path = reportPath(r);
+      if (location.pathname + location.search !== path) {
+        history.pushState({ view: "report", scanId: r.scan_id }, "", path);
+      }
+    }
 
     function toggleChipPreview(key, btn) {
       const box = document.getElementById("chipPreview");
@@ -1610,6 +1636,55 @@
       if (m) m.classList.toggle("show", Boolean(show));
     }
 
+    let benchmarkLoaded = false;
+    async function toggleBenchmarkModal(show) {
+      const m = document.getElementById("benchmarkModal");
+      if (!m) return;
+      m.classList.toggle("show", Boolean(show));
+      if (!show || benchmarkLoaded) return;
+      const body = document.getElementById("benchmarkBody");
+      try {
+        const res = await fetch("/api/benchmark");
+        const data = await res.json();
+        if (!data.available) {
+          body.innerHTML = `<p style="margin:0;">Benchmark data is not yet bundled in this deployment. Run <code>python scripts/run_benchmark.py</code> to reproduce <code>benchmark/results.json</code>.</p>`;
+          return;
+        }
+        benchmarkLoaded = true;
+        const v = data.summary?.vulnerable || {};
+        const c = data.summary?.clean || {};
+        const pct = (x) => (typeof x === "number" ? `${(x * 100).toFixed(1)}%` : "N/A");
+        const rows = (data.results || []).map(r => {
+          const badge = r.status === "ok"
+            ? (r.flagged_high_or_critical ? `<span style="color:var(--crimson);font-weight:700;">FLAGGED</span>` : `<span style="color:var(--emerald);font-weight:700;">NOT FLAGGED</span>`)
+            : `<span style="color:var(--muted);">ERR</span>`;
+          return `<tr style="border-bottom:1px solid rgba(255,255,255,0.06);">
+            <td style="padding:6px 8px;color:#fff;font-family:var(--mono,monospace);font-size:11.5px;">${esc(r.repo)}</td>
+            <td style="padding:6px 8px;text-transform:uppercase;font-size:11px;">${esc(r.group)}</td>
+            <td style="padding:6px 8px;">${r.status === "ok" ? `${r.score} (${esc(r.grade)})` : "—"}</td>
+            <td style="padding:6px 8px;">${badge}</td>
+          </tr>`;
+        }).join("");
+        body.innerHTML = `
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;">
+            <div style="padding:10px 12px;border:1px solid rgba(52,211,153,0.28);border-radius:10px;background:rgba(52,211,153,0.06);">
+              <div style="font-size:11px;text-transform:uppercase;color:var(--emerald);font-weight:700;">Training Projects Flagged</div>
+              <div style="font-size:22px;color:#fff;font-weight:800;margin-top:2px;">${pct(v.rate)}</div>
+              <div style="font-size:11.5px;color:var(--muted);">${v.flagged_high_or_critical ?? 0} / ${v.scanned_ok ?? 0} flagged HIGH/CRITICAL · ${v.errors ?? 0} incomplete</div>
+            </div>
+            <div style="padding:10px 12px;border:1px solid rgba(56,189,248,0.28);border-radius:10px;background:rgba(56,189,248,0.06);">
+              <div style="font-size:11px;text-transform:uppercase;color:var(--sky);font-weight:700;">Comparison Projects Flagged</div>
+              <div style="font-size:22px;color:#fff;font-weight:800;margin-top:2px;">${pct(c.rate)}</div>
+              <div style="font-size:11.5px;color:var(--muted);">${c.flagged_high_or_critical ?? 0} / ${c.scanned_ok ?? 0} flagged HIGH/CRITICAL · ${c.errors ?? 0} incomplete</div>
+            </div>
+          </div>
+          <p style="margin:0 0 10px;font-size:12px;color:var(--muted);">${esc(data.methodology || "")}</p>
+          <div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;text-align:left;"><thead><tr style="border-bottom:1px solid rgba(255,255,255,0.12);font-size:11px;color:#94a3b8;"><th style="padding:6px 8px;">Repository</th><th style="padding:6px 8px;">Group</th><th style="padding:6px 8px;">Score</th><th style="padding:6px 8px;">Result</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+      } catch {
+        body.innerHTML = `<p style="margin:0;color:var(--crimson);">Could not load benchmark results.</p>`;
+      }
+    }
+
     function toggleVideoModal(show) {
       const m = document.getElementById("videoModal");
       const v = document.getElementById("demoVideo");
@@ -1632,10 +1707,7 @@
         if (res.ok) {
           const data = await res.json();
           renderReport(data);
-          const targetPath = "/r/" + encodeURIComponent(scanId);
-          if (location.pathname !== targetPath) {
-            history.pushState({ view: "report", scanId }, "", targetPath);
-          }
+          pushReportUrl(data);
           return;
         }
       } catch {}
@@ -1706,19 +1778,31 @@
       toggleDrawer(false);
       try {
         const res = await fetch("/api/report/" + encodeURIComponent(id));
-        if (!res.ok) return;
+        if (!res.ok) {
+          // Expired (free-tier disk reset): re-scan the same target if this browser knows it.
+          const known = getMyHistory().find(it => it.scan_id === id);
+          if (res.status === 404 && known?.target) {
+            removeFromMyHistory(id);
+            offerExpiredAudit(known.target);
+          }
+          return;
+        }
         const data = await res.json();
         renderReport(data);
-        const targetPath = "/r/" + encodeURIComponent(id);
-        if (pushUrl && location.pathname !== targetPath) {
-          history.pushState({ view: "report", scanId: id }, "", targetPath);
-        }
+        if (pushUrl) pushReportUrl(data);
       } catch {}
+    }
+
+    function offerExpiredAudit(target) {
+      document.getElementById("targetInput").value = target;
+      document.getElementById("targetInput").focus();
+      toast("This report expired. Run Audit to scan again if you are authorized.");
     }
 
     async function startScan(forceRefresh = false, overrideTarget = null) {
       const target = (overrideTarget !== null ? String(overrideTarget) : document.getElementById("targetInput").value).trim();
       if (!target) { toast("Enter a URL or GitHub repo"); return; }
+      if (!window.confirm("Only audit projects you own or are authorized to test.\n\nRun a read-only audit of " + target + "?")) return;
 
       const btn = document.getElementById("scanBtn");
       const bar = document.getElementById("scanBar");
@@ -1748,12 +1832,7 @@
         bar.classList.remove("show");
         const scoreDelta = saveToMyHistory(data);
         renderReport(data, scoreDelta);
-        if (data.scan_id) {
-          const targetPath = "/r/" + encodeURIComponent(data.scan_id);
-          if (location.pathname !== targetPath) {
-            history.pushState({ view: "report", scanId: data.scan_id }, "", targetPath);
-          }
-        }
+        if (data.scan_id) pushReportUrl(data);
         loadStats();
       } catch (err) {
         clearInterval(timer);
@@ -1777,7 +1856,7 @@
       btn.textContent = "Re-checking...";
       await startScan(true, currentReport.target || currentReport.normalized_target);
       btn.disabled = false;
-      btn.textContent = "↻ Re-check";
+      btn.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg> Re-check';
     }
 
     async function deleteCurrentReport() {
@@ -1897,7 +1976,7 @@
       if (activeSeverityFilter) {
         banner.classList.add("show");
         banner.innerHTML = `<span>Filtering: <strong style="color:#fff;text-transform:uppercase;">${esc(activeSeverityFilter)}</strong> (${filtered.length} of ${all.length})</span>
-          <button style="background:none;border:none;color:var(--sky);cursor:pointer;font-weight:700;" onclick="toggleSeverityFilter(null)">Clear Filter ✕</button>`;
+          <button style="background:none;border:none;color:var(--sky);cursor:pointer;font-weight:700;display:inline-flex;align-items:center;gap:4px;" onclick="toggleSeverityFilter(null)">Clear Filter <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>`;
       } else {
         banner.classList.remove("show");
       }
@@ -2020,7 +2099,7 @@
         const gain = effectiveScore - Number(currentReport.score || 0);
         simBanner.classList.add("show");
         simBanner.innerHTML = `<span>✦ Simulating <strong>${simCount} fix${simCount > 1 ? 'es' : ''}</strong>: ${currentReport.score} → <strong style="color:#fff;">${effectiveScore} (${grade})</strong>${gain >= 0 ? ` (+${gain} pts)` : ''}</span>
-          <button style="background:none;border:none;color:#6ee7b7;cursor:pointer;font-weight:700;" onclick="resetSimulation()">Reset ✕</button>`;
+          <button style="background:none;border:none;color:#6ee7b7;cursor:pointer;font-weight:700;display:inline-flex;align-items:center;gap:4px;" onclick="resetSimulation()">Reset <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>`;
       } else {
         simBanner.classList.remove("show");
       }
@@ -2037,6 +2116,57 @@
       if (!currentReport) return;
       const nextId = currentReport.scan_id === "demo-santa" ? "demo-santa-fixed" : "demo-santa";
       openById(null, nextId);
+    }
+
+    function metaLabel(r) {
+      const status = r.metadata?.ai_status;
+      const engine = String(r.triage_engine || "").split("/").pop();
+      if (status === "pending") return `${r.duration_ms}ms · rules ✓ · AI triage running…`;
+      if (status === "done") {
+        const fp = Number(r.metadata?.ai_false_positives || 0);
+        return `${r.duration_ms}ms · AI triage · ${engine}` + (fp ? ` · ${fp} false positive${fp > 1 ? "s" : ""} dismissed` : "");
+      }
+      if (status === "failed") return `${r.duration_ms}ms · deterministic (AI unavailable)`;
+      return `${r.duration_ms}ms · ${r.triage_engine}`;
+    }
+
+    // AI triage runs server-side after the deterministic report is returned; poll until it lands.
+    let aiWatchId = null;
+    function maybeWatchAiTriage(r) {
+      if (!r || r.metadata?.ai_status !== "pending" || aiWatchId === r.scan_id) return;
+      const scanId = r.scan_id;
+      aiWatchId = scanId;
+      let tries = 0;
+      const tick = async () => {
+        if (!currentReport || currentReport.scan_id !== scanId) { aiWatchId = null; return; }
+        tries += 1;
+        try {
+          const res = await fetch("/api/report/" + encodeURIComponent(scanId), { cache: "no-store" });
+          if (res.ok) {
+            const fresh = await res.json();
+            if (fresh.metadata?.ai_status && fresh.metadata.ai_status !== "pending") {
+              aiWatchId = null;
+              if (!currentReport || currentReport.scan_id !== scanId) return;
+              fresh.delete_token = currentReport.delete_token || null;
+              const before = currentReport.score;
+              renderReport(fresh);
+              if (getMyHistory().some(it => it.scan_id === scanId)) saveToMyHistory(fresh);
+              if (fresh.metadata.ai_status === "done") {
+                toast(fresh.score !== before ? `AI triage done · score ${before} → ${fresh.score}` : "AI triage done · fix prompt refined");
+              }
+              return;
+            }
+          }
+        } catch {}
+        if (tries < 30) setTimeout(tick, 2000);
+        else {
+          aiWatchId = null;
+          if (currentReport && currentReport.scan_id === scanId) {
+            document.getElementById("rMeta").textContent = `${currentReport.duration_ms}ms · deterministic (AI unavailable)`;
+          }
+        }
+      };
+      setTimeout(tick, 2500);
     }
 
     function renderReport(r, scoreDelta = null) {
@@ -2121,9 +2251,10 @@
         ? (r.scan_id === "demo-mcp" ? "MCP & Skill · Demo Fixture" : "Next.js · Demo Fixture")
         : (r.mode === "github" ? (arch ? `GitHub · ${arch}` : "GitHub · Read-Only") : "Live URL · Read-Only");
       document.getElementById("rEnvBadge").textContent = modeLabel;
-      document.getElementById("rMeta").textContent = `${r.duration_ms}ms · ${r.triage_engine}`;
+      document.getElementById("rMeta").textContent = metaLabel(r);
+      maybeWatchAiTriage(r);
       document.getElementById("rRoast").textContent = r.roast_summary;
-      const cardUrl = `/api/card/${encodeURIComponent(r.scan_id)}.png?v=5`;
+      const cardUrl = `/api/card/${encodeURIComponent(r.scan_id)}.png?v=5&s=${encodeURIComponent(r.score)}`;
       const seq = ++cardLoadSeq;
       const pngLink = document.getElementById("pngLink");
       const pngPreviewLink = document.getElementById("pngPreviewLink");
@@ -2231,7 +2362,7 @@
         }, 2200);
       }
     }
-    function copyShare() { if (currentReport) copyVal(`${location.origin}/r/${currentReport.scan_id}`, "share link"); }
+    function copyShare() { if (currentReport) copyVal(location.origin + reportPath(currentReport), "share link"); }
     function copyBadge() { if (currentReport) copyVal(`[![SlopShield](${location.origin}/api/badge/${currentReport.scan_id}.svg)](${location.origin}/r/${currentReport.scan_id})`, "README badge"); }
     function dlPatch() {
       if (!currentReport) return;
@@ -2250,6 +2381,8 @@
         if (vm && vm.classList.contains("show")) { toggleVideoModal(false); return; }
         const tm = document.getElementById("trustModal");
         if (tm && tm.classList.contains("show")) { toggleTrustModal(false); return; }
+        const bm = document.getElementById("benchmarkModal");
+        if (bm && bm.classList.contains("show")) { toggleBenchmarkModal(false); return; }
         goHome();
       }
     });
@@ -2321,8 +2454,14 @@
     (async () => {
       loadStats();
       if (INITIAL_SCAN_ID) {
-        history.replaceState({ view: "report", scanId: INITIAL_SCAN_ID }, "", location.pathname);
+        history.replaceState({ view: "report", scanId: INITIAL_SCAN_ID }, "", location.pathname + location.search);
         openById(null, INITIAL_SCAN_ID, false);
+      } else if (RESCAN_TARGET) {
+        history.replaceState({ view: "home" }, "", "/");
+        offerExpiredAudit(RESCAN_TARGET);
+      } else if (REPORT_EXPIRED) {
+        history.replaceState({ view: "home" }, "", "/");
+        toast("That report has expired — reports are temporary. Run a new audit anytime.");
       } else {
         history.replaceState({ view: "home" }, "", "/");
       }

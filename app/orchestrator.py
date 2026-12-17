@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import secrets
 import time
 
@@ -18,7 +19,11 @@ from app.scanners.luxor_sandbox import run_luxor_repo_sandbox, run_luxor_url_san
 from app.scanners.repo_scanner import parse_github_target, scan_github_repo
 from app.scanners.secrets import deduplicate_findings
 from app.scanners.url_scanner import scan_live_url
-from app.triage import run_triage_and_fix_gen
+from app.triage import _build_deterministic_fallback as _deterministic_triage
+from app.triage import ai_triage_enabled, run_triage_and_fix_gen
+
+# Strong references so background AI-triage tasks are not garbage-collected mid-flight.
+_BACKGROUND_TASKS: set[asyncio.Task] = set()
 
 SEVERITY_PENALTIES = {
     Severity.CRITICAL: 32,
@@ -409,7 +414,7 @@ def build_demo_mcp_report() -> ScanReport:
     return report
 
 
-async def run_scan(req: ScanRequest) -> ScanReport:
+async def run_scan(req: ScanRequest, defer_ai: bool = True) -> ScanReport:
     if not req.authorized:
         raise ValueError("Please confirm you own or are authorized to run a read-only audit on this target.")
 
@@ -469,7 +474,14 @@ async def run_scan(req: ScanRequest) -> ScanReport:
     findings.sort(key=lambda f: SEVERITY_ORDER[f.severity])
 
     prelim_score, _, _ = compute_score_and_verdict(findings)
-    triage = await run_triage_and_fix_gen(normalized, prelim_score, findings, packages)
+    # Deterministic report first (fast, always available). If an LLM is configured,
+    # AI triage enriches the saved report in the background; the UI polls for it.
+    ai_pending = defer_ai and ai_triage_enabled()
+    if ai_pending:
+        triage = _deterministic_triage(normalized, prelim_score, findings, packages)
+    else:
+        triage = await run_triage_and_fix_gen(normalized, prelim_score, findings, packages)
+    metadata["ai_status"] = "pending" if ai_pending else ("done" if triage.engine != "deterministic" else "off")
 
     for f in findings:
         if f.id in triage.false_positives:
@@ -501,4 +513,49 @@ async def run_scan(req: ScanRequest) -> ScanReport:
         metadata=metadata,
     )
     db.save_report(report)
+    if ai_pending:
+        task = asyncio.create_task(_enrich_report_with_ai(report.scan_id, prelim_score))
+        _BACKGROUND_TASKS.add(task)
+        task.add_done_callback(_BACKGROUND_TASKS.discard)
     return report
+
+
+async def _enrich_report_with_ai(scan_id: str, prelim_score: int) -> None:
+    """Background AI triage: rewrite summary / fix prompt / patch and mark false positives."""
+    report = db.get_report(scan_id)
+    if report is None:
+        return
+    try:
+        findings = [f.model_copy() for f in report.findings]
+        triage = await run_triage_and_fix_gen(
+            report.normalized_target,
+            prelim_score,
+            findings,
+            report.packages_audited,
+            timeout=settings.llm_background_timeout_seconds,
+        )
+    except Exception:
+        triage = None
+
+    latest = db.get_report(scan_id)  # re-read: may have been deleted meanwhile
+    if latest is None:
+        return
+    if triage is None or triage.engine == "deterministic":
+        latest.metadata["ai_status"] = "failed"
+        db.save_report(latest)
+        return
+
+    fp_count = 0
+    for f in latest.findings:
+        if f.id in triage.false_positives:
+            f.triaged_as_false_positive = True
+            f.triage_note = triage.false_positives[f.id]
+            fp_count += 1
+    latest.score, latest.grade, latest.verdict_badge = compute_score_and_verdict(latest.findings)
+    latest.roast_summary = triage.roast_summary
+    latest.fix_prompt_md = triage.fix_prompt_md
+    latest.unified_patch = triage.unified_patch
+    latest.triage_engine = triage.engine
+    latest.metadata["ai_status"] = "done"
+    latest.metadata["ai_false_positives"] = fp_count
+    db.save_report(latest)

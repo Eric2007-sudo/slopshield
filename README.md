@@ -20,7 +20,7 @@ SlopShield runs a **zero-login, read-only pre-launch audit** in seconds:
 1. **Live URL X-Ray (`app/scanners/url_scanner.py`)**: SSRF-protected inspection of HTML, first-party JS bundles, exposed `.js.map` SourceMaps, HTTP security headers / CORS, and accidental `.env` / `.git/HEAD` exposures.
 2. **Secret + Entropy + Supabase JWT Decoder (`app/scanners/secrets.py`)**: 15+ high-confidence credential detectors with Shannon entropy filtering, JWT role decoding (`service_role` vs `anon`), and strict redaction before storage.
 3. **Live Slopsquatting Radar (`app/scanners/repo_scanner.py`)**: Queries live npm & PyPI Registry APIs (with 24h caching) to catch nonexistent hallucinated packages, newly created low-download packages, and Damerau-Levenshtein typosquats, plus Python AST & JS/TS security anti-patterns.
-4. **AI Triage & Auto-Fix Loop (`app/triage.py`)**: Uses Groq (`llama-3.3-70b-versatile`) with a deterministic fallback to filter false positives and generate a one-click **`FIX_PROMPT.md`** + **`.patch`** diff for Cursor, Claude Code, or Lovable.
+4. **AI Triage & Auto-Fix Loop (`app/triage.py`)**: Returns the rule-based report first. If AI triage is configured, the first valid model response enriches the summary, false-positive notes, **`FIX_PROMPT.md`**, and **`.patch`** in the background.
 5. **Fetch.ai ASI:One Agent (`agent/fetch_agent.py`)**: Exposes SlopShield on ASI:One via `uAgents` Chat Protocol (`<20s` SLA).
 
 ## Quick Start
@@ -29,6 +29,15 @@ SlopShield runs a **zero-login, read-only pre-launch audit** in seconds:
 cp .env.example .env
 uvicorn app.main:app --host 0.0.0.0 --port 7860 --reload
 ```
+
+## Public Benchmark
+Run the reproducible benchmark across security training repos and maintained comparison repos using the same production GitHub scanner:
+```bash
+python scripts/run_benchmark.py
+```
+This writes `benchmark/results.json`, which powers the **`Benchmark ↗`** modal via `GET /api/benchmark`. It measures the fraction of completed repositories with a high or critical finding. The sample does not establish finding-level recall or a false-positive rate.
+
+Baseline run (2026-12-17): 2/7 completed training repositories flagged, 0/9 completed comparison repositories flagged. 4 of 20 repositories did not complete, and are listed separately.
 
 ## Run Tests
 ```bash

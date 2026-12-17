@@ -17,6 +17,7 @@ RUN pip install --no-cache-dir -r /app/requirements.txt
 COPY --chown=user:user app /app/app
 COPY --chown=user:user web /app/web
 COPY --chown=user:user agent /app/agent
+COPY --chown=user:user benchmark /app/benchmark
 
 USER user
 EXPOSE 7860

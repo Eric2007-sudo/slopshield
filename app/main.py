@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import json
+from datetime import datetime, timezone
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -14,6 +16,7 @@ from app.config import BASE_DIR, settings
 from app.database import db
 from app.models import ScanReport, ScanRequest
 from app.orchestrator import build_demo_fixed_report, build_demo_mcp_report, build_demo_report, run_scan
+from app.scanners.repo_scanner import parse_github_target
 
 WEB_INDEX_PATH = BASE_DIR / "web" / "index.html"
 WEB_ASSETS_DIR = BASE_DIR / "web" / "assets"
@@ -62,10 +65,31 @@ def _client_hash(request: Request) -> str:
     return hashlib.sha256(f"slopshield-rl:{ip}".encode()).hexdigest()[:24]
 
 
-def _render_index_html(report: ScanReport | None = None) -> str:
+def _js_str(value: str) -> str:
+    """Safely embed a value inside a double-quoted JS string in an inline <script>."""
+    return json.dumps(value)[1:-1].replace("</", "<\\/")
+
+
+def _safe_rescan_target(raw: str | None) -> str:
+    """Only accept GitHub repos or public http(s) URLs as an auto-rescan target."""
+    t = (raw or "").strip()[:300]
+    if not t:
+        return ""
+    if parse_github_target(t):
+        return t
+    if t.startswith(("https://", "http://")) and " " not in t:
+        return t
+    return ""
+
+
+def _render_index_html(
+    report: ScanReport | None = None, rescan_target: str = "", report_expired: bool = False
+) -> str:
     html = WEB_INDEX_PATH.read_text(encoding="utf-8")
     ms_pid = escape(settings.ms_project_id or "slopshield")
     html = html.replace("__MS_PROJECT_ID__", ms_pid)
+    html = html.replace("__RESCAN_TARGET__", _js_str(rescan_target))
+    html = html.replace("__REPORT_EXPIRED__", "1" if report_expired else "")
 
     if report is not None:
         title = escape(f"SlopShield: {report.score}/100 ({report.grade}) — {report.normalized_target}")
@@ -103,14 +127,30 @@ def _get_or_build_report(scan_id: str) -> ScanReport | None:
         return build_demo_fixed_report()
     if scan_id == "demo-mcp":
         return build_demo_mcp_report()
-    return db.get_report(scan_id)
+    report = db.get_report(scan_id)
+    if report is not None and report.metadata.get("ai_status") == "pending":
+        # A restart can kill the background AI task; never leave a report "pending" forever.
+        try:
+            age = (datetime.now(timezone.utc) - datetime.fromisoformat(report.created_at)).total_seconds()
+        except Exception:
+            age = 0
+        if age > settings.llm_background_timeout_seconds + 30:
+            report.metadata["ai_status"] = "failed"
+            db.save_report(report)
+    return report
 
 
 @app.get("/r/{scan_id}", response_class=HTMLResponse)
-async def shared_report_page(scan_id: str) -> HTMLResponse:
+async def shared_report_page(scan_id: str, t: str | None = None) -> HTMLResponse:
     report = _get_or_build_report(scan_id)
     if not report:
-        raise HTTPException(status_code=404, detail="Scan report not found.")
+        # Reports live on an ephemeral free-tier disk. If the link carries its target,
+        # prefill the target so a visitor can choose to re-run the audit.
+        rescan = _safe_rescan_target(t)
+        return HTMLResponse(
+            content=_render_index_html(None, rescan_target=rescan, report_expired=True),
+            status_code=200 if rescan else 404,
+        )
     return HTMLResponse(content=_render_index_html(report), status_code=200)
 
 
@@ -129,6 +169,19 @@ async def health() -> dict:
 @app.get("/api/stats")
 async def stats() -> dict:
     return db.get_stats()
+
+
+@app.get("/api/benchmark")
+async def benchmark() -> dict:
+    bench_path = BASE_DIR / "benchmark" / "results.json"
+    if not bench_path.exists():
+        return {"available": False, "message": "Benchmark results have not been generated yet."}
+    try:
+        data = json.loads(bench_path.read_text(encoding="utf-8"))
+        data["available"] = True
+        return data
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Failed to load benchmark results: {exc}") from exc
 
 
 @app.post("/api/scan", response_model=ScanReport)

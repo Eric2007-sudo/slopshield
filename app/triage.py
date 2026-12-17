@@ -288,7 +288,7 @@ def _build_deterministic_fallback(
     )
 
 
-async def _call_gemini_interactions(prompt: str) -> str | None:
+async def _call_gemini_interactions(prompt: str, timeout: float) -> str | None:
     """
     Call Gemini 4 via the current `google-genai` Interactions API (with `store=False` for privacy),
     falling back to the official Interactions REST endpoint if `google-genai` isn't installed yet.
@@ -312,7 +312,7 @@ async def _call_gemini_interactions(prompt: str) -> str | None:
             )
             return interaction.output_text or ""
 
-        return await asyncio.wait_for(asyncio.to_thread(_sync_call), timeout=settings.llm_timeout_seconds)
+        return await asyncio.wait_for(asyncio.to_thread(_sync_call), timeout=timeout)
     except ImportError:
         pass
     except Exception:
@@ -320,7 +320,7 @@ async def _call_gemini_interactions(prompt: str) -> str | None:
 
     # 2. Fallback: Official Gemini Interactions REST API
     try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
+        async with httpx.AsyncClient(timeout=timeout) as client:
             resp = await client.post(
                 "https://generativelanguage.googleapis.com/v1beta/interactions",
                 headers={
@@ -355,7 +355,9 @@ async def _call_gemini_interactions(prompt: str) -> str | None:
     return None
 
 
-async def _call_openai_compat(prompt: str, model_name: str | None = None) -> str | None:
+async def _call_openai_compat(
+    prompt: str, model_name: str | None = None, timeout: float | None = None
+) -> str | None:
     """Optional free OpenAI-compatible triage (e.g. SiliconFlow DeepSeek-V3 / Qwen / Groq)."""
     if not settings.llm_api_key:
         return None
@@ -377,7 +379,7 @@ async def _call_openai_compat(prompt: str, model_name: str | None = None) -> str
         "max_tokens": 550,
     }
     try:
-        async with httpx.AsyncClient(timeout=settings.llm_timeout_seconds) as client:
+        async with httpx.AsyncClient(timeout=timeout or settings.llm_timeout_seconds) as client:
             resp = await client.post(
                 url,
                 headers=headers,
@@ -392,8 +394,16 @@ async def _call_openai_compat(prompt: str, model_name: str | None = None) -> str
         return None
 
 
+def ai_triage_enabled() -> bool:
+    return bool(settings.gemini_api_key or settings.llm_api_key)
+
+
 async def run_triage_and_fix_gen(
-    target: str, score: int, findings: list[Finding], packages: list[PackageAudit]
+    target: str,
+    score: int,
+    findings: list[Finding],
+    packages: list[PackageAudit],
+    timeout: float | None = None,
 ) -> TriageOutput:
     fallback = _build_deterministic_fallback(target, score, findings, packages)
     if not settings.gemini_api_key and not settings.llm_api_key:
@@ -426,26 +436,51 @@ async def run_triage_and_fix_gen(
         ensure_ascii=False,
     )
 
-    raw_text = None
-    engine_name = settings.gemini_model
-    if settings.gemini_api_key:
-        raw_text = await _call_gemini_interactions(prompt)
-    if not raw_text and settings.llm_api_key:
-        raw_text = await _call_openai_compat(prompt, settings.llm_model)
-        engine_name = settings.llm_model
-    if (
-        not raw_text
-        and settings.llm_api_key
-        and settings.llm_fallback_model
-        and settings.llm_fallback_model != settings.llm_model
-    ):
-        raw_text = await _call_openai_compat(prompt, settings.llm_fallback_model)
-        engine_name = settings.llm_fallback_model
-    if not raw_text:
-        return fallback
+    budget = timeout if timeout is not None else settings.llm_timeout_seconds
 
-    parsed = _extract_json_block(raw_text)
-    if not isinstance(parsed, dict):
+    async def candidate(name, call):
+        try:
+            raw = await call
+        except Exception:
+            return name, None
+        parsed = _extract_json_block(raw) if raw else None
+        if not isinstance(parsed, dict):
+            return name, None
+        summary = parsed.get("roast_summary")
+        fix_prompt = parsed.get("fix_prompt_md")
+        if not isinstance(summary, str) or not summary.strip():
+            return name, None
+        if not isinstance(fix_prompt, str) or not fix_prompt.strip():
+            return name, None
+        return name, parsed
+
+    tasks: list[asyncio.Task] = []
+    if settings.gemini_api_key:
+        tasks.append(asyncio.create_task(candidate(
+            settings.gemini_model, _call_gemini_interactions(prompt, budget),
+        )))
+    models = dict.fromkeys((settings.llm_model, settings.llm_fallback_model))
+    if settings.llm_api_key:
+        for name in filter(None, models):
+            tasks.append(asyncio.create_task(candidate(name, _call_openai_compat(prompt, name, budget))))
+
+    parsed = None
+    engine_name = ""
+    try:
+        for completed in asyncio.as_completed(tasks, timeout=budget):
+            name, result = await completed
+            if result is not None:
+                engine_name, parsed = name, result
+                break
+    except TimeoutError:
+        pass
+    finally:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+    if parsed is None:
         return fallback
 
     fp_map: dict[str, str] = {}
